@@ -1,0 +1,166 @@
+from datetime import datetime
+from typing import Optional
+
+from pydantic import BaseModel, ConfigDict
+
+
+class UserBase(BaseModel):
+    student_id: str
+    name: str
+    phone: str
+
+
+class UserCreate(UserBase):
+    password: str
+
+
+class UserLogin(BaseModel):
+    student_id: str
+    password: str
+
+
+class UserResponse(UserBase):
+    id: int
+    credit_score: int
+    created_at: datetime
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+class PublicUserResponse(BaseModel):
+    """对外公开的用户信息，不包含手机号和学号等敏感字段。"""
+
+    id: int
+    name: str
+    credit_score: int
+    created_at: datetime
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+class Token(BaseModel):
+    access_token: str
+    token_type: str
+
+
+class TokenData(BaseModel):
+    student_id: Optional[str] = None
+
+
+class ItemBase(BaseModel):
+    name: str
+    category: str
+    type: str
+    description: Optional[str] = None
+    price: float
+    deposit: float
+    image_url: Optional[str] = None
+
+
+class ItemCreate(ItemBase):
+    pass
+
+
+class ItemStatusUpdate(BaseModel):
+    status: str
+
+
+class ItemResponse(ItemBase):
+    id: int
+    status: str
+    owner_id: int
+    created_at: datetime
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+class ItemOwnerResponse(BaseModel):
+    id: int
+    name: str
+    credit_score: int
+    phone: str
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+class ItemWithOwnerResponse(ItemResponse):
+    owner: ItemOwnerResponse
+
+
+class RentalBase(BaseModel):
+    item_id: int
+    start_date: datetime
+    end_date: datetime
+
+
+class RentalCreate(RentalBase):
+    pass
+
+
+class RentalResponse(BaseModel):
+    id: int
+    item_id: int
+    borrower_id: int
+    start_date: datetime
+    end_date: datetime
+    status: str
+    created_at: datetime
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+class RentalItemResponse(ItemResponse):
+    owner: ItemOwnerResponse
+
+
+class RentalBorrowerResponse(BaseModel):
+    id: int
+    name: str
+    student_id: str
+    credit_score: int
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+class RentalDetailResponse(RentalResponse):
+    item: RentalItemResponse
+    has_reviewed: bool = False
+
+
+class RentalRequestResponse(RentalDetailResponse):
+    borrower: RentalBorrowerResponse
+
+
+class ReviewCreate(BaseModel):
+    rental_id: int
+    reviewee_id: int
+    rating: int
+    comment: Optional[str] = None
+
+
+class ReviewReviewerResponse(BaseModel):
+    id: int
+    name: str
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+class ReviewResponse(BaseModel):
+    id: int
+    rental_id: int
+    reviewer_id: int
+    reviewee_id: int
+    rating: int
+    comment: Optional[str] = None
+    created_at: datetime
+    reviewer: ReviewReviewerResponse
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+class ReviewListItemResponse(BaseModel):
+    id: int
+    reviewer_name: str
+    rating: int
+    comment: Optional[str] = None
+    created_at: datetime

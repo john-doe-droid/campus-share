@@ -1,0 +1,17 @@
+[Unit]
+Description=Campus Share FastAPI Backend
+After=network.target
+
+[Service]
+Type=simple
+User=root
+WorkingDirectory=/root/campus-share/backend
+Environment=PYTHONPATH=/root/campus-share/backend
+Environment=SECRET_KEY=change-me-to-a-random-string
+Environment=CORS_ORIGINS=https://your-domain.com
+ExecStart=/root/campus-share/backend/venv/bin/python -m uvicorn app.main:app --host 127.0.0.1 --port 8000
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

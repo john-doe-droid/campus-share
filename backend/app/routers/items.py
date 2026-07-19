@@ -1,0 +1,136 @@
+from typing import Optional
+
+from fastapi import APIRouter, Depends, HTTPException, Query, status
+from sqlalchemy.orm import Session, joinedload
+
+from app.auth import get_current_user
+from app.database import get_db
+from app.models import Item, User
+from app.schemas import ItemCreate, ItemStatusUpdate, ItemWithOwnerResponse
+
+router = APIRouter(prefix="/api/items", tags=["items"])
+
+
+def serialize_item(item: Item) -> dict:
+    """将物品对象转换为包含出借人信息的响应数据。"""
+    return {
+        "id": item.id,
+        "name": item.name,
+        "category": item.category,
+        "type": item.type,
+        "description": item.description,
+        "price": item.price,
+        "deposit": item.deposit,
+        "image_url": item.image_url,
+        "status": item.status,
+        "owner_id": item.owner_id,
+        "created_at": item.created_at,
+        "owner": {
+            "id": item.owner.id,
+            "name": item.owner.name,
+            "credit_score": item.owner.credit_score,
+            "phone": item.owner.phone,
+        },
+    }
+
+
+@router.post("/", response_model=ItemWithOwnerResponse)
+def create_item(
+    item_in: ItemCreate,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """发布租赁或二手物品。"""
+    if item_in.type not in ("rent", "secondhand"):
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="物品类型必须是 rent 或 secondhand")
+
+    new_item = Item(
+        name=item_in.name,
+        category=item_in.category,
+        type=item_in.type,
+        description=item_in.description,
+        price=item_in.price,
+        deposit=item_in.deposit if item_in.type == "rent" else 0,
+        image_url=item_in.image_url,
+        status="available",
+        owner_id=current_user.id,
+    )
+
+    db.add(new_item)
+    db.commit()
+    db.refresh(new_item)
+
+    item = db.query(Item).options(joinedload(Item.owner)).filter(Item.id == new_item.id).first()
+    return serialize_item(item)
+
+
+@router.get("/", response_model=list[ItemWithOwnerResponse])
+def list_items(
+    category: Optional[str] = Query(default=None),
+    keyword: Optional[str] = Query(default=None),
+    item_type: str = Query(default="rent", alias="type"),
+    db: Session = Depends(get_db),
+):
+    """获取租赁或二手物品列表。"""
+    query = db.query(Item).options(joinedload(Item.owner))
+
+    if item_type in ("rent", "secondhand"):
+        query = query.filter(Item.type == item_type)
+
+    if category:
+        query = query.filter(Item.category == category)
+
+    if keyword:
+        query = query.filter(Item.name.contains(keyword))
+
+    items = query.order_by(Item.created_at.desc()).all()
+    return [serialize_item(item) for item in items]
+
+
+@router.get("/{item_id}", response_model=ItemWithOwnerResponse)
+def get_item_detail(item_id: int, db: Session = Depends(get_db)):
+    """获取物品详情。"""
+    item = (
+        db.query(Item)
+        .options(joinedload(Item.owner))
+        .filter(Item.id == item_id)
+        .first()
+    )
+    if item is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="物品不存在")
+
+    return serialize_item(item)
+
+
+@router.put("/{item_id}", response_model=ItemWithOwnerResponse)
+def update_item(
+    item_id: int,
+    update_in: ItemStatusUpdate,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """更新物品状态，目前仅支持二手物品标记为已售出。"""
+    item = db.query(Item).options(joinedload(Item.owner)).filter(Item.id == item_id).first()
+    if item is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="物品不存在")
+
+    if item.owner_id != current_user.id:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="无权操作该物品")
+
+    # 租赁物品的状态由租借流程自动控制，禁止所有者手动修改，防止数据不一致
+    if item.type != "secondhand":
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="该接口仅支持二手物品")
+
+    if update_in.status not in ("available", "sold"):
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="不支持的状态值")
+
+    # 已售出物品不允许再次上架，避免误操作和数据不一致
+    if item.status == "sold":
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="已售出物品不能再次上架")
+
+    item.status = update_in.status
+    db.add(item)
+    db.commit()
+    db.refresh(item)
+
+    return serialize_item(item)

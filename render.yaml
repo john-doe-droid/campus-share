@@ -1,0 +1,18 @@
+services:
+  - type: web
+    name: campus-share
+    runtime: python
+    plan: free
+    # 构建阶段：安装前端依赖、构建 dist，再安装 Python 依赖
+    buildCommand: cd frontend && npm install && npm run build && cd ../backend && pip install -r requirements.txt
+    # 启动阶段：运行后端，Render 会自动注入 $PORT
+    startCommand: cd backend && python -m uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    # 环境变量
+    # 注意：部署成功后，请进入 Render Dashboard 添加 CORS_ORIGINS，值为你的实际域名，例如 https://campus-share-xxxx.onrender.com
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.10.0
+      - key: SECRET_KEY
+        generateValue: true
+      - key: NODE_VERSION
+        value: 18

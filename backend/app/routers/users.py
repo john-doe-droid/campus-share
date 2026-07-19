@@ -1,0 +1,81 @@
+import re
+
+from fastapi import APIRouter, Depends, HTTPException, status
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session
+
+from app.auth import create_access_token, get_current_user, get_password_hash, verify_password
+from app.database import get_db
+from app.models import User
+from app.schemas import PublicUserResponse, Token, UserCreate, UserLogin, UserResponse
+
+router = APIRouter(prefix="/api/users", tags=["users"])
+
+
+@router.post("/register", response_model=UserResponse)
+def register_user(user_in: UserCreate, db: Session = Depends(get_db)):
+    """用户注册接口。"""
+    if not re.fullmatch(r"^\d{13}$", user_in.student_id):
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="学号必须为13位数字")
+
+    if not re.fullmatch(r"^1[3-9]\d{9}$", user_in.phone):
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="手机号格式不正确")
+
+    if not re.fullmatch(
+        r"^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[!@#$%^&*])[A-Za-z\d!@#$%^&*]{8,}$",
+        user_in.password,
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="密码强度不足，需至少8位且包含大小写字母、数字和特殊符号",
+        )
+
+    if db.query(User).filter(User.student_id == user_in.student_id).first() is not None:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="该学号已注册")
+
+    if db.query(User).filter(User.phone == user_in.phone).first() is not None:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="该手机号已注册")
+
+    hashed_password = get_password_hash(user_in.password)
+    new_user = User(
+        student_id=user_in.student_id,
+        name=user_in.name,
+        phone=user_in.phone,
+        hashed_password=hashed_password,
+    )
+
+    try:
+        db.add(new_user)
+        db.commit()
+        db.refresh(new_user)
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="该学号或手机号已被使用")
+
+    return new_user
+
+
+@router.get("/me", response_model=UserResponse)
+def read_current_user(current_user: User = Depends(get_current_user)):
+    """获取当前登录用户信息。"""
+    return current_user
+
+
+@router.post("/login", response_model=Token)
+def login_user(user_in: UserLogin, db: Session = Depends(get_db)):
+    """用户登录接口。"""
+    user = db.query(User).filter(User.student_id == user_in.student_id).first()
+    if user is None or not verify_password(user_in.password, user.hashed_password):
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="学号或密码错误")
+
+    access_token = create_access_token(data={"sub": user.student_id})
+    return Token(access_token=access_token, token_type="bearer")
+
+
+@router.get("/{user_id}", response_model=PublicUserResponse)
+def read_public_user(user_id: int, db: Session = Depends(get_db)):
+    """获取指定用户的公开信息（用户主页）。"""
+    user = db.query(User).filter(User.id == user_id).first()
+    if user is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="用户不存在")
+    return user
