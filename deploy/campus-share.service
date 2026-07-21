@@ -12,7 +12,9 @@ Environment=PYTHONPATH=/root/campus-share/backend
 #   2. 将 CORS_ORIGINS 替换为实际前端域名
 Environment=SECRET_KEY=REPLACE_ME_WITH_STRONG_RANDOM_KEY
 Environment=CORS_ORIGINS=https://your-domain.com
-ExecStart=/root/campus-share/backend/venv/bin/python -m uvicorn app.main:app --host 127.0.0.1 --port 8000
+# --proxy-headers 让 uvicorn 信任 nginx 传来的 X-Forwarded-For/X-Forwarded-Proto，
+# 使 request.client.host 返回真实客户端 IP（否则登录限速会把全站用户算作同一 IP）
+ExecStart=/root/campus-share/backend/venv/bin/python -m uvicorn app.main:app --host 127.0.0.1 --port 8000 --proxy-headers
 Restart=on-failure
 RestartSec=5
 
