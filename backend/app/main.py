@@ -1,6 +1,7 @@
 import logging
 import os
 import time
+from logging.handlers import RotatingFileHandler
 from pathlib import Path
 
 from dotenv import load_dotenv
@@ -30,12 +31,18 @@ LOGS_DIR.mkdir(parents=True, exist_ok=True)
 # 前端构建产物目录（main.py 位于 backend/app，需向上回退三级到项目根目录）
 FRONTEND_DIST_DIR = Path(__file__).resolve().parent.parent.parent / "frontend" / "dist"
 
-# 配置日志：同时输出到文件和控制台
+# 配置日志：同时输出到文件和控制台，使用 RotatingFileHandler 限制文件大小
+log_handler = RotatingFileHandler(
+    LOGS_DIR / "app.log",
+    maxBytes=10 * 1024 * 1024,  # 10MB
+    backupCount=5,
+    encoding="utf-8",
+)
 logging.basicConfig(
     level=logging.INFO,
     format="%(asctime)s - %(name)s - %(levelname)s - %(message)s",
     handlers=[
-        logging.FileHandler(LOGS_DIR / "app.log", encoding="utf-8"),
+        log_handler,
         logging.StreamHandler(),
     ],
 )
@@ -79,6 +86,14 @@ app.include_router(items.router)
 app.include_router(rentals.router)
 app.include_router(reviews.router)
 app.include_router(upload.router)
+
+
+# 健康检查接口
+@app.get("/api/health")
+async def health_check():
+    """健康检查接口，用于 Render 等平台监控服务状态。"""
+    return {"status": "ok", "timestamp": time.time()}
+
 
 # 挂载上传文件静态目录
 app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")

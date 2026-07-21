@@ -68,9 +68,10 @@ def list_items(
     category: Optional[str] = Query(default=None),
     keyword: Optional[str] = Query(default=None),
     item_type: str = Query(default="rent", alias="type"),
+    owner_id: Optional[int] = Query(default=None),
     db: Session = Depends(get_db),
 ):
-    """获取租赁或二手物品列表。"""
+    """获取租赁或二手物品列表，支持按分类、关键词、类型和所有者筛选。"""
     query = db.query(Item).options(joinedload(Item.owner))
 
     if item_type in ("rent", "secondhand"):
@@ -81,6 +82,9 @@ def list_items(
 
     if keyword:
         query = query.filter(Item.name.contains(keyword))
+
+    if owner_id is not None:
+        query = query.filter(Item.owner_id == owner_id)
 
     items = query.order_by(Item.created_at.desc()).all()
     return [serialize_item(item) for item in items]
@@ -133,3 +137,35 @@ def update_item(
     db.refresh(item)
 
     return serialize_item(item)
+
+
+@router.delete("/{item_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_item(
+    item_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """删除物品，仅允许所有者删除且物品状态为 available。"""
+    item = db.query(Item).filter(Item.id == item_id).first()
+    if item is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="物品不存在")
+
+    if item.owner_id != current_user.id:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="无权删除该物品")
+
+    if item.status != "available":
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="只有可借状态的物品才能删除")
+
+    # 检查是否有进行中的租借申请
+    from app.models import Rental
+    active_rental = (
+        db.query(Rental)
+        .filter(Rental.item_id == item.id, Rental.status.in_(["pending", "active"]))
+        .first()
+    )
+    if active_rental is not None:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="该物品有进行中的租借申请，无法删除")
+
+    db.delete(item)
+    db.commit()
+    return None

@@ -1,7 +1,7 @@
 from datetime import datetime
-from typing import Optional
+from typing import Literal, Optional
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
 
 class UserBase(BaseModel):
@@ -48,13 +48,13 @@ class TokenData(BaseModel):
 
 
 class ItemBase(BaseModel):
-    name: str
-    category: str
+    name: str = Field(..., max_length=100)
+    category: str = Field(..., max_length=50)
     type: str
-    description: Optional[str] = None
-    price: float
-    deposit: float
-    image_url: Optional[str] = None
+    description: Optional[str] = Field(None, max_length=1000)
+    price: float = Field(..., ge=0)
+    deposit: float = Field(..., ge=0)
+    image_url: Optional[str] = Field(None, max_length=500)
 
 
 class ItemCreate(ItemBase):
@@ -62,7 +62,7 @@ class ItemCreate(ItemBase):
 
 
 class ItemStatusUpdate(BaseModel):
-    status: str
+    status: Literal["available", "sold"]
 
 
 class ItemResponse(ItemBase):
@@ -134,8 +134,8 @@ class RentalRequestResponse(RentalDetailResponse):
 class ReviewCreate(BaseModel):
     rental_id: int
     reviewee_id: int
-    rating: int
-    comment: Optional[str] = None
+    rating: int = Field(..., ge=1, le=5)
+    comment: Optional[str] = Field(None, max_length=500)
 
 
 class ReviewReviewerResponse(BaseModel):
