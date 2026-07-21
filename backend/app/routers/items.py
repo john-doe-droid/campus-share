@@ -12,7 +12,7 @@ router = APIRouter(prefix="/api/items", tags=["items"])
 
 
 def serialize_item(item: Item) -> dict:
-    """将物品对象转换为包含出借人信息的响应数据。"""
+    """将物品对象转换为包含公开出借人信息的响应数据（不含手机号）。"""
     return {
         "id": item.id,
         "name": item.name,
@@ -29,7 +29,6 @@ def serialize_item(item: Item) -> dict:
             "id": item.owner.id,
             "name": item.owner.name,
             "credit_score": item.owner.credit_score,
-            "phone": item.owner.phone,
         },
     }
 

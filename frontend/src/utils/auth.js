@@ -8,7 +8,13 @@ export function parseTokenPayload(token) {
   const padded = base64.padEnd(base64.length + ((4 - (base64.length % 4)) % 4), '=')
 
   try {
-    return JSON.parse(decodeURIComponent(escape(window.atob(padded))))
+    const binary = atob(padded)
+    const bytes = new Uint8Array(binary.length)
+    for (let i = 0; i < binary.length; i++) {
+      bytes[i] = binary.charCodeAt(i)
+    }
+    const decoder = new TextDecoder('utf-8')
+    return JSON.parse(decoder.decode(bytes))
   } catch {
     return null
   }

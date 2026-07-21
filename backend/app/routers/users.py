@@ -1,6 +1,10 @@
+import os
 import re
+import time
+from collections import defaultdict
+from typing import List
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -10,6 +14,26 @@ from app.models import User
 from app.schemas import PublicUserResponse, Token, UserCreate, UserLogin, UserResponse
 
 router = APIRouter(prefix="/api/users", tags=["users"])
+
+# 内存登录限速器：IP -> 最近尝试时间戳列表（5 分钟内最多 5 次）
+_login_attempts: defaultdict[str, List[float]] = defaultdict(list)
+
+
+def _rate_limit_login(request: Request, max_attempts: int = 5, window: int = 300) -> None:
+    """登录接口简易限速：单 IP 5 分钟内最多 5 次尝试。测试环境自动跳过。"""
+    if os.getenv("CAMPUS_SHARE_TESTING"):
+        return
+    ip = request.client.host or "unknown"
+    now = time.time()
+    attempts = _login_attempts[ip]
+    # 清理过期记录
+    _login_attempts[ip] = [t for t in attempts if now - t < window]
+    if len(_login_attempts[ip]) >= max_attempts:
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail="登录尝试过多，请5分钟后再试",
+        )
+    _login_attempts[ip].append(now)
 
 
 @router.post("/register", response_model=UserResponse)
@@ -62,8 +86,13 @@ def read_current_user(current_user: User = Depends(get_current_user)):
 
 
 @router.post("/login", response_model=Token)
-def login_user(user_in: UserLogin, db: Session = Depends(get_db)):
-    """用户登录接口。"""
+def login_user(
+    user_in: UserLogin,
+    request: Request,
+    db: Session = Depends(get_db),
+    _rate_check: None = Depends(_rate_limit_login),
+):
+    """用户登录接口（带限速）。"""
     user = db.query(User).filter(User.student_id == user_in.student_id).first()
     if user is None or not verify_password(user_in.password, user.hashed_password):
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="学号或密码错误")

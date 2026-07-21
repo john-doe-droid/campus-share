@@ -3,6 +3,7 @@ import os
 # 确保测试环境有 SECRET_KEY，避免加载 .env 失败
 os.environ.setdefault("SECRET_KEY", "test-secret-key-for-pytest-only")
 os.environ.setdefault("CORS_ORIGINS", "http://localhost:5173")
+os.environ.setdefault("CAMPUS_SHARE_TESTING", "1")
 
 import pytest
 from fastapi.testclient import TestClient

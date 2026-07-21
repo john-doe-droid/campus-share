@@ -94,7 +94,12 @@ def apply_rent(
 
     existing_rental = (
         db.query(Rental)
-        .filter(Rental.item_id == item.id, Rental.status.in_(["pending", "active"]))
+        .filter(
+            Rental.item_id == item.id,
+            Rental.status.in_(["pending", "active"]),
+            Rental.start_date < to_naive_utc(rental_in.end_date),
+            Rental.end_date > to_naive_utc(rental_in.start_date),
+        )
         .first()
     )
     if existing_rental is not None:
@@ -130,18 +135,22 @@ def my_rentals(
         .all()
     )
 
+    # 一次性查询当前用户是否已评价这些租借，避免 N+1
+    rental_ids = [r.id for r in rentals]
+    reviewed_set = {
+        row[0]
+        for row in db.query(Review.rental_id)
+        .filter(Review.rental_id.in_(rental_ids), Review.reviewer_id == current_user.id)
+        .all()
+    }
+
     result = []
     for rental in rentals:
         item = rental.item
         if item is None:
             continue
 
-        has_reviewed = (
-            db.query(Review)
-            .filter(Review.rental_id == rental.id, Review.reviewer_id == current_user.id)
-            .first()
-            is not None
-        )
+        has_reviewed = rental.id in reviewed_set
         result.append(serialize_rental(rental, item, has_reviewed))
     return result
 
