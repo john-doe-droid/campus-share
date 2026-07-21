@@ -5,7 +5,7 @@ from sqlalchemy.orm import Session, joinedload
 
 from app.auth import get_current_user
 from app.database import get_db
-from app.models import Item, User
+from app.models import Item, Rental, User
 from app.schemas import ItemCreate, ItemStatusUpdate, ItemWithOwnerResponse
 
 router = APIRouter(prefix="/api/items", tags=["items"])
@@ -157,7 +157,6 @@ def delete_item(
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="只有可借状态的物品才能删除")
 
     # 检查是否有进行中的租借申请
-    from app.models import Rental
     active_rental = (
         db.query(Rental)
         .filter(Rental.item_id == item.id, Rental.status.in_(["pending", "active"]))

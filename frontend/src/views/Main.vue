@@ -105,14 +105,24 @@
                 </el-tag>
               </div>
             </div>
-            <el-button
-              v-if="item.type === 'secondhand' && item.status === 'available'"
-              size="small"
-              type="primary"
-              @click="handleMarkSold(item)"
-            >
-              标记为已售出
-            </el-button>
+            <div class="mine-list__actions">
+              <el-button
+                v-if="item.type === 'secondhand' && item.status === 'available'"
+                size="small"
+                type="primary"
+                @click="handleMarkSold(item)"
+              >
+                标记为已售出
+              </el-button>
+              <el-button
+                v-if="item.status === 'available'"
+                size="small"
+                type="danger"
+                @click="handleDeleteItem(item)"
+              >
+                删除
+              </el-button>
+            </div>
           </div>
         </div>
       </el-card>
@@ -510,7 +520,7 @@
 
 <script setup>
 import { computed, inject, onMounted, reactive, ref, watch } from 'vue'
-import { ElMessage } from 'element-plus'
+import { ElMessage, ElMessageBox } from 'element-plus'
 import { Picture, Search } from '@element-plus/icons-vue'
 import request from '@/utils/request'
 
@@ -659,16 +669,18 @@ async function loadItems(itemType) {
     }
     const response = await request.get(`/api/items/?${params.toString()}`)
     itemList.value = response.data
-  } catch {
+  } catch (error) {
+    ElMessage.error('加载物品列表失败')
     itemList.value = []
   }
 }
 
 async function loadMyItems() {
   try {
-    const response = await request.get('/api/items/?type=all')
-    myItemList.value = response.data.filter((item) => item.owner_id === currentUser.value?.id)
-  } catch {
+    const response = await request.get(`/api/items/?type=all&owner_id=${currentUser.value?.id}`)
+    myItemList.value = response.data
+  } catch (error) {
+    ElMessage.error('加载我的发布失败')
     myItemList.value = []
   }
 }
@@ -683,7 +695,8 @@ async function loadMyRentals() {
   try {
     const response = await request.get('/api/rentals/my')
     myRentalList.value = response.data
-  } catch {
+  } catch (error) {
+    ElMessage.error('加载我的租借失败')
     myRentalList.value = []
   }
 }
@@ -692,7 +705,8 @@ async function loadOwnerRequests() {
   try {
     const response = await request.get('/api/rentals/requests')
     ownerRequestList.value = response.data
-  } catch {
+  } catch (error) {
+    ElMessage.error('加载收到的申请失败')
     ownerRequestList.value = []
   }
 }
@@ -712,7 +726,8 @@ async function loadOwnerReviews(ownerId) {
   try {
     const response = await request.get(`/api/reviews/user/${ownerId}`)
     ownerReviews.value = response.data || []
-  } catch {
+  } catch (error) {
+    ElMessage.error('加载评价失败')
     ownerReviews.value = []
   }
 }
@@ -734,7 +749,8 @@ async function loadUserProfile(userId) {
   try {
     const response = await request.get(`/api/users/${userId}`)
     selectedUser.value = response.data
-  } catch {
+  } catch (error) {
+    ElMessage.error('加载用户信息失败')
     selectedUser.value = null
   }
 }
@@ -743,16 +759,18 @@ async function loadUserProfileReviews(userId) {
   try {
     const response = await request.get(`/api/reviews/user/${userId}`)
     userProfileReviews.value = response.data || []
-  } catch {
+  } catch (error) {
+    ElMessage.error('加载用户评价失败')
     userProfileReviews.value = []
   }
 }
 
 async function loadUserProfileItems(userId) {
   try {
-    const response = await request.get('/api/items/?type=all')
-    userProfileItems.value = response.data.filter((item) => item.owner_id === userId && item.status === 'available')
-  } catch {
+    const response = await request.get(`/api/items/?type=all&owner_id=${userId}`)
+    userProfileItems.value = response.data.filter((item) => item.status === 'available')
+  } catch (error) {
+    ElMessage.error('加载用户物品失败')
     userProfileItems.value = []
   }
 }
@@ -828,6 +846,24 @@ async function handleMarkSold(item) {
     await reloadCurrentItems()
   } catch (error) {
     ElMessage.error(error?.response?.data?.detail || '操作失败')
+  }
+}
+
+async function handleDeleteItem(item) {
+  try {
+    await ElMessageBox.confirm('确定要删除这个物品吗？此操作不可恢复。', '确认删除', {
+      confirmButtonText: '确定',
+      cancelButtonText: '取消',
+      type: 'warning',
+    })
+    await request.delete(`/api/items/${item.id}`)
+    ElMessage.success('删除成功')
+    await loadMyItems()
+    await reloadCurrentItems()
+  } catch (error) {
+    if (error !== 'cancel') {
+      ElMessage.error(error?.response?.data?.detail || '删除失败')
+    }
   }
 }
 
@@ -1269,6 +1305,12 @@ onMounted(() => {
   gap: 12px;
   align-items: center;
   padding: 8px 0;
+}
+
+.mine-list__actions {
+  display: flex;
+  gap: 8px;
+  flex-shrink: 0;
 }
 
 .mine-list__name {
