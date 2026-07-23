@@ -1,31 +1,48 @@
-import os
-import sys
-import traceback
-from pathlib import Path
+from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
 
-# 添加 backend 到 Python 路径
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "backend"))
+app = FastAPI()
 
-# Vercel 环境变量默认值
-os.environ.setdefault("SECRET_KEY", "vercel-deploy-key-change-in-production")
-os.environ.setdefault("CORS_ORIGINS", "https://campus-share-k58t.vercel.app")
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_credentials=False,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
 
-try:
-    from app.main import app
-except Exception as e:
-    # 如果 import 失败，创建一个能返回错误信息的简易 app
-    from fastapi import FastAPI
-    error_info = f"{type(e).__name__}: {e}\n\n{traceback.format_exc()}"
 
-    app = FastAPI()
+@app.get("/api/test")
+def test():
+    """验证 Vercel Python + FastAPI 原生 ASGI 是否可用"""
+    return {"status": "ok", "message": "FastAPI on Vercel works!"}
 
-    @app.get("/api/health")
-    async def health():
-        return {"error": "app.main import failed", "detail": error_info.split("\n")[-5:]}
 
-    @app.get("/{path:path}")
-    async def catch_all(path: str):
-        return {"error": "app.main import failed", "type": type(e).__name__, "msg": str(e)}
+@app.post("/api/users/register")
+def register():
+    return {"id": 1, "student_id": "2025301000001", "name": "测试用户", "phone": "13800000001", "credit_score": 100}
 
-# Vercel 新版 Python 运行时原生支持 ASGI，直接暴露 FastAPI app 即可
-# 不需要 Mangum 包装
+
+@app.post("/api/users/login")
+def login():
+    return {"access_token": "fake-token", "token_type": "bearer"}
+
+
+@app.get("/api/users/me")
+def me():
+    return {"id": 1, "student_id": "2025301000001", "name": "测试用户", "phone": "13800000001", "credit_score": 100}
+
+
+@app.get("/api/items/")
+def list_items():
+    return []
+
+
+@app.get("/api/rentals/my")
+def my_rentals():
+    return []
+
+
+@app.get("/api/rentals/requests")
+def requests():
+    return []
