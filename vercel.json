@@ -1,10 +1,7 @@
 {
-  "installCommand": "pip install --break-system-packages -r backend/requirements.txt",
   "buildCommand": "cd frontend && npm install && npm run build",
   "outputDirectory": "frontend/dist",
-  "framework": "vue",
   "rewrites": [
-    { "source": "/api/ping", "destination": "/api/ping" },
     { "source": "/api/(.*)", "destination": "/api/index" },
     { "source": "/(.*)", "destination": "/index.html" }
   ]
