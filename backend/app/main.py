@@ -20,12 +20,18 @@ from app.routers import items, rentals, reviews, upload, users
 Base.metadata.create_all(bind=engine)
 
 # 确保上传目录存在
-STATIC_DIR = Path(__file__).resolve().parent.parent / "static"
+# Vercel / Serverless：必须在可写目录（/tmp），否则会因为只读文件系统失败
+if os.getenv("VERCEL") or os.getenv("AWS_LAMBDA_FUNCTION_NAME"):
+    WRITABLE_DIR = Path("/tmp")
+else:
+    WRITABLE_DIR = Path(__file__).resolve().parent.parent
+
+STATIC_DIR = WRITABLE_DIR / "static"
 UPLOAD_DIR = STATIC_DIR / "uploads"
 UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
 
 # 确保日志目录存在
-LOGS_DIR = Path(__file__).resolve().parent.parent / "logs"
+LOGS_DIR = WRITABLE_DIR / "logs"
 LOGS_DIR.mkdir(parents=True, exist_ok=True)
 
 # 前端构建产物目录（main.py 位于 backend/app，需向上回退三级到项目根目录）
