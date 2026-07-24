@@ -622,6 +622,10 @@ const uploadHeaders = computed(() => {
 })
 
 function beforeImageUpload(rawFile) {
+  if (!localStorage.getItem('token')) {
+    ElMessage.error('请先登录后再上传图片')
+    return false
+  }
   const allowedTypes = ['image/jpeg', 'image/png']
   const isAllowedType = allowedTypes.includes(rawFile.type)
   const isLt5M = rawFile.size / 1024 / 1024 <= 5
@@ -829,8 +833,13 @@ async function handleShowFullPhone() {
   try {
     await request.get('/api/users/me')
     showFullPhone.value = true
-  } catch {
-    ElMessage.error('请先登录')
+  } catch (error) {
+    const status = error?.response?.status
+    if (status === 401) {
+      ElMessage.error('请先登录')
+    } else {
+      ElMessage.error('获取联系方式失败，请稍后重试')
+    }
   }
 }
 
@@ -840,6 +849,10 @@ function handleContactSeller() {
 }
 
 async function handleMarkSold(item) {
+  if (item.status === 'sold') {
+    ElMessage.warning('该物品已售出')
+    return
+  }
   try {
     await request.put(`/api/items/${item.id}`, { status: 'sold' })
     ElMessage.success('已标记为已售出')
@@ -902,7 +915,7 @@ function toIsoDate(value) {
 function rentalStatusTag(status) {
   if (status === 'pending') return 'warning'
   if (status === 'active') return 'success'
-  if (status === 'returned') return ''
+  if (status === 'returned') return 'info'
   if (status === 'rejected') return 'danger'
   return 'info'
 }

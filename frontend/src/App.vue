@@ -141,18 +141,20 @@ onBeforeUnmount(() => {
 })
 </script>
 
-<style scoped>
-:global(html, body, #app) {
+<style>
+/* 全局样式 — 非 scoped */
+html, body, #app {
   margin: 0;
   width: 100%;
   height: 100%;
   background: #fff;
 }
-
-:global(body) {
+body {
   font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
 }
+</style>
 
+<style scoped>
 .app-shell {
   width: 100%;
   min-height: 100vh;
