@@ -50,7 +50,7 @@ class TokenData(BaseModel):
 class ItemBase(BaseModel):
     name: str = Field(..., max_length=100)
     category: str = Field(..., max_length=50)
-    type: str
+    type: Literal["rent", "secondhand"]
     description: Optional[str] = Field(None, max_length=1000)
     price: float = Field(..., ge=0)
     deposit: float = Field(..., ge=0)

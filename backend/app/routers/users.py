@@ -4,11 +4,17 @@ import time
 from collections import defaultdict
 from typing import List
 
-from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi import APIRouter, Depends, Header, HTTPException, Request, status
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.auth import create_access_token, get_current_user, get_password_hash, verify_password
+from app.auth import (
+    blacklist_token,
+    create_access_token,
+    get_current_user,
+    get_password_hash,
+    verify_password,
+)
 from app.database import get_db
 from app.models import User
 from app.schemas import PublicUserResponse, Token, UserCreate, UserLogin, UserResponse
@@ -108,3 +114,12 @@ def read_public_user(user_id: int, db: Session = Depends(get_db)):
     if user is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="用户不存在")
     return user
+
+
+@router.post("/logout")
+def logout(authorization: str = Header(alias="Authorization")):
+    """登出：将当前 Token 加入黑名单，使其立即失效。"""
+    token = authorization.replace("Bearer ", "") if authorization.startswith("Bearer ") else ""
+    if token:
+        blacklist_token(token)
+    return {"detail": "已退出登录"}

@@ -1,4 +1,5 @@
 from datetime import datetime, timedelta, timezone
+import hashlib
 import os
 from pathlib import Path
 from typing import Optional
@@ -15,53 +16,73 @@ from app.database import get_db
 from app.models import User
 from app.schemas import TokenData
 
-# 从项目根目录的 .env 文件加载环境变量，确保 SECRET_KEY 在模块级被读取前已配置
 env_path = Path(__file__).resolve().parent.parent / ".env"
 load_dotenv(dotenv_path=env_path)
 
-# 密码哈希配置
 pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
 
-# JWT 基础配置
-# 必须从环境变量读取，未设置时启动失败，防止使用硬编码默认密钥
 SECRET_KEY = os.getenv("SECRET_KEY")
 if not SECRET_KEY:
-    raise RuntimeError("环境变量 SECRET_KEY 未设置，请先配置强随机密钥")
+    raise RuntimeError("SECRET_KEY not set in environment")
 
 ALGORITHM = "HS256"
 ACCESS_TOKEN_EXPIRE_MINUTES = 60 * 24 * 7
 
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="api/users/login")
 
+# Token blacklist (in-memory, cleared on restart)
+_token_blacklist: dict[str, datetime] = {}
+
+
+def _token_hash(token: str) -> str:
+    return hashlib.sha256(token.encode()).hexdigest()
+
+
+def blacklist_token(token: str) -> None:
+    try:
+        payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
+        exp = payload.get("exp")
+        expiry = datetime.fromtimestamp(exp, tz=timezone.utc) if exp else datetime.now(timezone.utc) + timedelta(days=7)
+        _token_blacklist[_token_hash(token)] = expiry
+    except JWTError:
+        pass
+
+    now = datetime.now(timezone.utc)
+    for h, exp in list(_token_blacklist.items()):
+        if exp <= now:
+            del _token_blacklist[h]
+
+
+def is_token_blacklisted(token: str) -> bool:
+    return _token_hash(token) in _token_blacklist
+
 
 def verify_password(plain_password: str, hashed_password: str) -> bool:
-    """校验明文密码是否与哈希密码一致。"""
     return pwd_context.verify(plain_password, hashed_password)
 
 
 def get_password_hash(password: str) -> str:
-    """生成密码哈希值。"""
     return pwd_context.hash(password)
 
 
 def create_access_token(data: dict, expires_delta: Optional[timedelta] = None):
-    """创建 JWT 访问令牌。"""
     if not data.get("sub"):
-        raise ValueError("创建访问令牌时必须包含 sub")
+        raise ValueError("sub required")
     to_encode = data.copy()
     expire = datetime.now(timezone.utc) + (expires_delta or timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES))
     to_encode.update({"exp": expire})
-    encoded_jwt = jwt.encode(to_encode, SECRET_KEY, algorithm=ALGORITHM)
-    return encoded_jwt
+    return jwt.encode(to_encode, SECRET_KEY, algorithm=ALGORITHM)
 
 
 def get_current_user(token: str = Depends(oauth2_scheme), db: Session = Depends(get_db)):
-    """根据令牌解析当前登录用户。"""
     credentials_exception = HTTPException(
         status_code=status.HTTP_401_UNAUTHORIZED,
         detail="无效的认证凭据",
         headers={"WWW-Authenticate": "Bearer"},
     )
+
+    if is_token_blacklisted(token):
+        raise credentials_exception
 
     try:
         payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])

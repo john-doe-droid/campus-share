@@ -19,9 +19,6 @@ def create_item(
     current_user: User = Depends(get_current_user),
 ):
     """发布租赁或二手物品。"""
-    if item_in.type not in ("rent", "secondhand"):
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="物品类型必须是 rent 或 secondhand")
-
     new_item = Item(
         name=item_in.name,
         category=item_in.category,

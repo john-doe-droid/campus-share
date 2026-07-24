@@ -68,6 +68,20 @@ async def log_requests(request: Request, call_next):
     return response
 
 
+# 安全响应头中间件：防护 XSS、MIME 嗅探、点击劫持等常见 Web 攻击
+@app.middleware("http")
+async def add_security_headers(request: Request, call_next):
+    response = await call_next(request)
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["X-Frame-Options"] = "DENY"
+    response.headers["X-XSS-Protection"] = "1; mode=block"
+    response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
+    # 仅本地开发时不加 HSTS（需要 HTTPS 才能生效）
+    if not request.url.hostname.startswith("127.") and not request.url.hostname.startswith("localhost"):
+        response.headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains"
+    return response
+
+
 # 全局异常处理：记录未捕获异常并返回统一错误响应
 @app.exception_handler(Exception)
 async def global_exception_handler(request: Request, exc: Exception):
