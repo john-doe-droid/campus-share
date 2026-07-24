@@ -9,17 +9,13 @@ from app.schemas import ReviewCreate, ReviewListItemResponse, ReviewResponse
 router = APIRouter(prefix="/api/reviews", tags=["reviews"])
 
 
-def update_credit_score(reviewee: User, rating: int) -> None:
-    """根据评分更新被评价者信用分。"""
+def get_credit_delta(rating: int) -> int:
     if rating >= 4:
-        reviewee.credit_score += 2
+        return 2
     elif rating == 3:
-        reviewee.credit_score += 0
+        return 0
     else:
-        reviewee.credit_score -= 5
-
-    if reviewee.credit_score < 0:
-        reviewee.credit_score = 0
+        return -5
 
 
 @router.post("/", response_model=ReviewResponse)
@@ -28,10 +24,7 @@ def create_review(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    """创建评价。"""
-    if review_in.rating < 1 or review_in.rating > 5:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="评分必须在 1 到 5 之间")
-
+    """创建评价。使用数据库增量 UPDATE 原子更新信用分，避免并发覆��。"""
     rental = db.query(Rental).filter(Rental.id == review_in.rental_id).first()
     if rental is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="租借记录不存在")
@@ -76,10 +69,20 @@ def create_review(
         comment=review_in.comment,
     )
 
-    update_credit_score(reviewee, review_in.rating)
+    # Atomic credit score update: directly UPDATE on DB to prevent concurrent lost-update
+    delta = get_credit_delta(review_in.rating)
+    if delta != 0:
+        db.query(User).filter(User.id == reviewee.id).update(
+            {User.credit_score: User.credit_score + delta},
+            synchronize_session=False,
+        )
+        # Ensure credit_score never drops below 0
+        db.query(User).filter(User.id == reviewee.id, User.credit_score < 0).update(
+            {User.credit_score: 0},
+            synchronize_session=False,
+        )
 
     db.add(review)
-    db.add(reviewee)
     db.commit()
     db.refresh(review)
 
@@ -100,7 +103,7 @@ def create_review(
 
 @router.get("/user/{user_id}", response_model=list[ReviewListItemResponse])
 def get_user_reviews(user_id: int, db: Session = Depends(get_db)):
-    """查看某用户收到的所有评价，使用 joinedload 一次性加载评价者信息。"""
+    """Get all reviews for a user."""
     reviews = (
         db.query(Review)
         .options(joinedload(Review.reviewer))
@@ -112,7 +115,7 @@ def get_user_reviews(user_id: int, db: Session = Depends(get_db)):
     result = []
     for review in reviews:
         reviewer = review.reviewer
-        reviewer_name = reviewer.name if reviewer else "未知用户"
+        reviewer_name = reviewer.name if reviewer else "Unknown"
         result.append(
             {
                 "id": review.id,

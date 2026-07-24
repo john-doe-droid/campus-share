@@ -7,30 +7,9 @@ from app.auth import get_current_user
 from app.database import get_db
 from app.models import Item, Rental, User
 from app.schemas import ItemCreate, ItemStatusUpdate, ItemWithOwnerResponse
+from app.serializers import serialize_item
 
 router = APIRouter(prefix="/api/items", tags=["items"])
-
-
-def serialize_item(item: Item) -> dict:
-    """将物品对象转换为包含公开出借人信息的响应数据（不含手机号）。"""
-    return {
-        "id": item.id,
-        "name": item.name,
-        "category": item.category,
-        "type": item.type,
-        "description": item.description,
-        "price": item.price,
-        "deposit": item.deposit,
-        "image_url": item.image_url,
-        "status": item.status,
-        "owner_id": item.owner_id,
-        "created_at": item.created_at,
-        "owner": {
-            "id": item.owner.id,
-            "name": item.owner.name,
-            "credit_score": item.owner.credit_score,
-        },
-    }
 
 
 @router.post("/", response_model=ItemWithOwnerResponse)
