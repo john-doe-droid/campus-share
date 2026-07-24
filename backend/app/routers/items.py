@@ -1,3 +1,4 @@
+from datetime import datetime, timezone
 from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
@@ -10,6 +11,28 @@ from app.schemas import ItemCreate, ItemStatusUpdate, ItemWithOwnerResponse
 from app.serializers import serialize_item
 
 router = APIRouter(prefix="/api/items", tags=["items"])
+
+
+def _auto_return_expired(db: Session) -> int:
+    """自动归还已超过结束日期的租借（在物品列表等高频接口中触发）。"""
+    now = datetime.now(timezone.utc)
+    expired_rentals = (
+        db.query(Rental)
+        .filter(Rental.status == "active", Rental.end_date < now)
+        .all()
+    )
+    count = 0
+    for rental in expired_rentals:
+        rental.status = "returned"
+        item = db.query(Item).filter(Item.id == rental.item_id).first()
+        if item:
+            item.status = "available"
+            db.add(item)
+        db.add(rental)
+        count += 1
+    if count:
+        db.commit()
+    return count
 
 
 @router.post("/", response_model=ItemWithOwnerResponse)
@@ -48,6 +71,8 @@ def list_items(
     db: Session = Depends(get_db),
 ):
     """获取租赁或二手物品列表，支持按分类、关键词、类型和所有��筛选。"""
+    """获取物品列表，支持筛选。同时自动归还已超期的租借。"""
+    _auto_return_expired(db)
     query = db.query(Item).options(joinedload(Item.owner))
 
     if item_type not in ("rent", "secondhand", "all"):
@@ -72,6 +97,7 @@ def list_items(
 @router.get("/{item_id}", response_model=ItemWithOwnerResponse)
 def get_item_detail(item_id: int, db: Session = Depends(get_db)):
     """获取物品详情。"""
+    _auto_return_expired(db)
     item = (
         db.query(Item)
         .options(joinedload(Item.owner))
@@ -147,3 +173,10 @@ def delete_item(
     db.delete(item)
     db.commit()
     return None
+
+
+@router.post("/maintenance/return-expired")
+def return_expired_rentals(db: Session = Depends(get_db)):
+    """手动触发归还所有超期租借（也可在管理后台调用）。"""
+    count = _auto_return_expired(db)
+    return {"returned": count}

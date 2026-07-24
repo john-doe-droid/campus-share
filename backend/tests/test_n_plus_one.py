@@ -34,8 +34,8 @@ def test_items_list_uses_single_query(client, test_user_token):
     finally:
         event.remove(test_engine, "before_cursor_execute", count_queries)
 
-    # 期望只执行 1 条查询（包含 join）
-    assert query_count["count"] == 1
+    # 2 条查询：1 条自动归还检查 + 1 条 JOIN 物品查询（仍无 N+1）
+    assert query_count["count"] == 2
 
 
 def test_rentals_my_avoids_item_n_plus_one(client, test_user_token):
