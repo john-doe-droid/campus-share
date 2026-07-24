@@ -66,13 +66,16 @@ def create_item(
 @router.get("/", response_model=list[ItemWithOwnerResponse])
 def list_items(
     category: Optional[str] = Query(default=None),
-    keyword: Optional[str] = Query(default=None),
+    keyword: Optional[str] = Query(default=None, max_length=20),
     item_type: str = Query(default="rent", alias="type"),
     owner_id: Optional[int] = Query(default=None),
     db: Session = Depends(get_db),
 ):
-    """获取租赁或二手物品列表，支持按分类、关键词、类型和所有者筛选。"""
+    """获取租赁或二手物品列表，支持按分类、关键词、类型和所有��筛选。"""
     query = db.query(Item).options(joinedload(Item.owner))
+
+    if item_type not in ("rent", "secondhand", "all"):
+        raise HTTPException(status_code=400, detail="type 参数必须是 rent、secondhand 或 all")
 
     if item_type in ("rent", "secondhand"):
         query = query.filter(Item.type == item_type)

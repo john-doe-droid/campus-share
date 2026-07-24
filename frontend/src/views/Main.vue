@@ -622,7 +622,7 @@ const uploadHeaders = computed(() => {
 })
 
 function beforeImageUpload(rawFile) {
-  const allowedTypes = ['image/jpeg', 'image/png', 'image/jpg']
+  const allowedTypes = ['image/jpeg', 'image/png']
   const isAllowedType = allowedTypes.includes(rawFile.type)
   const isLt5M = rawFile.size / 1024 / 1024 <= 5
 
@@ -676,8 +676,9 @@ async function loadItems(itemType) {
 }
 
 async function loadMyItems() {
+  if (!currentUser.value?.id) return  // 用户信息还没加载好时直接返回
   try {
-    const response = await request.get(`/api/items/?type=all&owner_id=${currentUser.value?.id}`)
+    const response = await request.get(`/api/items/?type=all&owner_id=${currentUser.value.id}`)
     myItemList.value = response.data
   } catch (error) {
     ElMessage.error('加载我的发布失败')
@@ -971,9 +972,9 @@ async function submitApply() {
   }
 }
 
-async function handleApprove(request) {
+async function handleApprove(rental) {
   try {
-    await request.put(`/api/rentals/${request.id}/approve`)
+    await request.put(`/api/rentals/${rental.id}/approve`)
     ElMessage.success('已同意租借')
     await reloadCurrentItems()
     await loadMyRentals()
@@ -984,9 +985,9 @@ async function handleApprove(request) {
   }
 }
 
-async function handleReject(request) {
+async function handleReject(rental) {
   try {
-    await request.put(`/api/rentals/${request.id}/reject`)
+    await request.put(`/api/rentals/${rental.id}/reject`)
     ElMessage.success('已拒绝租借')
     await reloadCurrentItems()
     await loadMyRentals()

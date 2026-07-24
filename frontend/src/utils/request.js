@@ -27,12 +27,9 @@ request.interceptors.response.use(
       ElMessage.error(detail || '登录已过期，请重新登录')
       localStorage.removeItem('token')
       window.location.href = '/login'
-    } else if (status === 422) {
-      ElMessage.error('请求参数错误')
-    } else if (detail) {
-      ElMessage.error(detail)
+      return Promise.reject(error)
     }
-
+    // 其他错误统一透传，由业务 catch 块各自处理具体提示文案
     return Promise.reject(error)
   },
 )
