@@ -14,6 +14,7 @@ def test_items_list_uses_single_query(client, test_user_token):
                 "description": "N+1 测试",
                 "price": 5.0,
                 "deposit": 50.0,
+            "contact": "test_wechat",
             },
             headers={"Authorization": f"Bearer {test_user_token}"},
         )
@@ -52,6 +53,7 @@ def test_rentals_my_avoids_item_n_plus_one(client, test_user_token):
                 "description": "N+1 测试",
                 "price": 5.0,
                 "deposit": 50.0,
+            "contact": "test_wechat",
             },
             headers={"Authorization": f"Bearer {test_user_token}"},
         )

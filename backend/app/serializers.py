@@ -17,6 +17,7 @@ def serialize_item(item: Item, *, include_phone: bool = False) -> dict:
         "price": item.price,
         "deposit": item.deposit,
         "image_url": item.image_url,
+        "contact": item.contact,
         "status": item.status,
         "owner_id": item.owner_id,
         "created_at": item.created_at,

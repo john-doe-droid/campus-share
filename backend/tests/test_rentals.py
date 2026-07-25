@@ -28,6 +28,7 @@ def _create_item(client, token, name="可租借物品"):
         "description": "测试租借流程",
         "price": 10.0,
         "deposit": 100.0,
+    "contact": "test_wechat",
     }
     response = client.post(
         "/api/items/",

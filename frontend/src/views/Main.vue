@@ -271,18 +271,18 @@
             </div>
           </div>
 
-          <div v-if="selectedItem.type === 'secondhand'" class="contact-card">
+          <div class="contact-card">
             <div class="contact-card__title">联系方式</div>
             <div class="contact-card__content">
-              <div class="contact-phone">{{ showFullPhone ? selectedItem.owner.phone : maskPhone(selectedItem.owner.phone) }}</div>
+              <template v-if="showContact">
+                <div class="contact-value">{{ selectedItem.contact || '未填写' }}</div>
+              </template>
               <el-button
-                v-if="!showFullPhone"
+                v-else
                 type="primary"
-                link
-                size="small"
-                @click="handleShowFullPhone"
+                @click="handleShowContact"
               >
-                查看完整联系方式
+                查看联系方式
               </el-button>
             </div>
           </div>
@@ -481,6 +481,10 @@
           <el-input-number v-model="publishForm.deposit" :min="0" :step="1" controls-position="right" style="width: 100%" />
         </el-form-item>
 
+        <el-form-item label="联系方式" prop="contact">
+          <el-input v-model="publishForm.contact" placeholder="填写微信/QQ号，方便对方联系你" maxlength="100" show-word-limit />
+        </el-form-item>
+
         <el-form-item label="图片上传">
           <el-upload
             v-if="!publishForm.image_url"
@@ -553,6 +557,7 @@ const publishForm = reactive({
   price: 0,
   deposit: 0,
   image_url: '',
+  contact: '',
 })
 
 const reviewVisible = ref(false)
@@ -566,6 +571,7 @@ const ownerReviews = ref([])
 const ownerReviewLimit = ref(5)
 
 const showFullPhone = ref(false)
+const showContact = ref(false)
 
 const userProfileVisible = ref(false)
 const selectedUser = ref(null)
@@ -614,6 +620,7 @@ const publishRules = computed(() => ({
   category: [{ required: true, message: '请选择分类', trigger: 'change' }],
   price: [{ required: true, message: publishForm.itemType === 'rent' ? '请输入租金' : '请输入售价', trigger: 'change' }],
   deposit: publishForm.itemType === 'rent' ? [{ required: true, message: '请输入押金', trigger: 'change' }] : [],
+  contact: [{ required: true, message: '请填写联系方式（微信/QQ）', trigger: 'blur' }, { min: 2, message: '至少 2 个字符', trigger: 'blur' }],
 }))
 
 const uploadHeaders = computed(() => {
@@ -806,6 +813,7 @@ function openApplyDialog() {
 
 function closeDetailDialog() {
   applyVisible.value = false
+  showContact.value = false
 }
 
 function openPublishDialog() {
@@ -822,6 +830,7 @@ function resetPublishForm() {
   publishForm.price = 0
   publishForm.deposit = 0
   publishForm.image_url = ''
+  publishForm.contact = ''
 }
 
 function maskPhone(phone) {
@@ -845,7 +854,15 @@ async function handleShowFullPhone() {
 
 function handleContactSeller() {
   if (!selectedItem.value) return
-  handleShowFullPhone()
+  handleShowContact()
+}
+
+function handleShowContact() {
+  if (!localStorage.getItem('token')) {
+    ElMessage.error('请先登录后查看联系方式')
+    return
+  }
+  showContact.value = true
 }
 
 async function handleMarkSold(item) {
@@ -1027,6 +1044,7 @@ async function handlePublish() {
       price: publishForm.price,
       deposit: publishForm.itemType === 'rent' ? publishForm.deposit : 0,
       image_url: publishForm.image_url,
+      contact: publishForm.contact,
     })
     publishVisible.value = false
     ElMessage.success('发布成功')
@@ -1447,11 +1465,12 @@ onMounted(() => {
   gap: 12px;
 }
 
-.contact-phone {
+.contact-value {
   font-size: 16px;
   font-weight: 600;
   color: #303133;
   letter-spacing: 1px;
+  margin-bottom: 8px;
 }
 
 .owner-card__content {

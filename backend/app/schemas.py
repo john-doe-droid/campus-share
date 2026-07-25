@@ -55,6 +55,7 @@ class ItemBase(BaseModel):
     price: float = Field(..., ge=0)
     deposit: float = Field(..., ge=0)
     image_url: Optional[str] = Field(None, max_length=500)
+    contact: str = Field(..., min_length=2, max_length=100)
 
 
 class ItemCreate(ItemBase):

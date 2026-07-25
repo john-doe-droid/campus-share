@@ -50,6 +50,7 @@ def create_item(
         price=item_in.price,
         deposit=item_in.deposit if item_in.type == "rent" else 0,
         image_url=item_in.image_url,
+        contact=item_in.contact,
         status="available",
         owner_id=current_user.id,
     )
@@ -107,7 +108,7 @@ def get_item_detail(item_id: int, db: Session = Depends(get_db)):
     if item is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="物品不存在")
 
-    return serialize_item(item)
+    return serialize_item(item, include_phone=True)
 
 
 @router.put("/{item_id}", response_model=ItemWithOwnerResponse)

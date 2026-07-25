@@ -11,6 +11,8 @@ def test_create_item_logged_in(client, test_user_token):
         "price": 10.0,
         "deposit": 100.0,
         "image_url": None,
+        "contact": "test_wechat",
+        "contact": "test123",
     }
     response = client.post(
         "/api/items/",
@@ -35,6 +37,7 @@ def test_create_item_not_logged_in(client):
         "description": "一个测试用的物品",
         "price": 10.0,
         "deposit": 100.0,
+    "contact": "test_wechat",
     }
     response = client.post("/api/items/", json=item_data)
     assert response.status_code == 401
@@ -49,6 +52,7 @@ def test_list_items_public(client, test_user_token):
         "description": "公开列表测试",
         "price": 5.0,
         "deposit": 50.0,
+    "contact": "test_wechat",
     }
     client.post(
         "/api/items/",
@@ -73,6 +77,7 @@ def test_get_item_detail_exists(client, test_user_token):
         "description": "详情测试",
         "price": 8.0,
         "deposit": 80.0,
+    "contact": "test_wechat",
     }
     create_response = client.post(
         "/api/items/",
@@ -103,6 +108,7 @@ def test_delete_item_owner(client, test_user_token):
         "description": "删除测试",
         "price": 20.0,
         "deposit": 0.0,
+    "contact": "test_wechat",
     }
     create_response = client.post(
         "/api/items/",
@@ -131,6 +137,7 @@ def test_delete_item_not_owner(client, test_user_token):
         "description": "权限测试",
         "price": 20.0,
         "deposit": 0.0,
+    "contact": "test_wechat",
     }
     create_response = client.post(
         "/api/items/",
@@ -170,6 +177,7 @@ def test_list_items_by_owner(client, test_user_token):
         "description": "owner_id 测试",
         "price": 5.0,
         "deposit": 50.0,
+    "contact": "test_wechat",
     }
     client.post(
         "/api/items/",
@@ -198,6 +206,7 @@ def test_list_items_by_owner(client, test_user_token):
         "description": "owner_id 测试",
         "price": 8.0,
         "deposit": 80.0,
+    "contact": "test_wechat",
     }
     client.post(
         "/api/items/",

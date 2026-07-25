@@ -44,6 +44,7 @@ class Item(Base):
     price = Column(Float, default=0.0)
     deposit = Column(Float, default=0.0)
     image_url = Column(String)
+    contact = Column(String(100), nullable=False, default="")
     status = Column(String, default="available")
     owner_id = Column(Integer, ForeignKey("users.id"), nullable=False)
     created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc))
