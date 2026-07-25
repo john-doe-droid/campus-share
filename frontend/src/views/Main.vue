@@ -902,13 +902,13 @@ async function handleDeleteItem(item) {
 const todayStart = computed(() => new Date(new Date().setHours(0, 0, 0, 0)))
 
 function disabledStartDate(date) {
-  return date < todayStart.value
+  return date <= todayStart.value
 }
 
 function disabledEndDate(date) {
-  if (!applyForm.startDate) return date < todayStart.value
+  if (!applyForm.startDate) return date <= todayStart.value
   const start = new Date(`${applyForm.startDate}T00:00:00`)
-  return date <= start
+  return date < start
 }
 
 function formatTimezoneOffset(date) {

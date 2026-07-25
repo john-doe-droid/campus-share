@@ -68,7 +68,7 @@ def apply_rent(
     if rental_in.start_date < now:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="开始日期不能早于当前时间")
 
-    if rental_in.end_date <= rental_in.start_date:
+    if rental_in.end_date < rental_in.start_date:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="结束日期必须晚于开始日期")
 
     existing_rental = (
