@@ -155,7 +155,12 @@
 
       <el-card class="mine-block" shadow="never">
         <template #header>
-          <div class="mine-block__title">我的租借</div>
+          <div class="mine-block__title" style="display: flex; justify-content: space-between; align-items: center;">
+            <span>我的租借</span>
+            <el-link type="primary" :underline="false" @click="toggleShowAll">
+              {{ showAllRentals ? '收起历史记录' : '查看全部记录' }}
+            </el-link>
+          </div>
         </template>
         <div v-if="myRentalList.length === 0" class="mine-empty">暂无租借申请</div>
         <div v-else class="mine-list mine-list--stack">
@@ -267,7 +272,10 @@
             </div>
             <div class="owner-card__content">
               <span>{{ selectedItem.owner.name }}</span>
-              <el-tag type="success" effect="light">信用分 {{ selectedItem.owner.credit_score }}</el-tag>
+              <div style="display: flex; align-items: center; gap: 8px;">
+                <el-tag :type="selectedItem.owner.credit_score >= 60 ? 'success' : 'danger'" effect="light">信用分 {{ selectedItem.owner.credit_score }}</el-tag>
+                <span v-if="selectedItem.owner.credit_score < 60" class="credit-warning">⚠ 失信用户</span>
+              </div>
             </div>
           </div>
 
@@ -572,6 +580,7 @@ const ownerReviewLimit = ref(5)
 
 const showFullPhone = ref(false)
 const showContact = ref(false)
+const showAllRentals = ref(false)
 
 const userProfileVisible = ref(false)
 const selectedUser = ref(null)
@@ -705,12 +714,18 @@ function reloadCurrentItems() {
 
 async function loadMyRentals() {
   try {
-    const response = await request.get('/api/rentals/my')
+    const params = showAllRentals.value ? '?show_all=true' : ''
+    const response = await request.get(`/api/rentals/my${params}`)
     myRentalList.value = response.data
   } catch (error) {
     ElMessage.error('加载我的租借失败')
     myRentalList.value = []
   }
+}
+
+function toggleShowAll() {
+  showAllRentals.value = !showAllRentals.value
+  loadMyRentals()
 }
 
 async function loadOwnerRequests() {
@@ -1471,6 +1486,12 @@ onMounted(() => {
   color: #303133;
   letter-spacing: 1px;
   margin-bottom: 8px;
+}
+
+.credit-warning {
+  font-size: 13px;
+  font-weight: 600;
+  color: #F56C6C;
 }
 
 .owner-card__content {

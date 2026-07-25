@@ -1,4 +1,4 @@
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session, joinedload
@@ -102,17 +102,20 @@ def apply_rent(
 
 @router.get("/my", response_model=list[RentalDetailResponse])
 def my_rentals(
+    show_all: bool = False,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    """获取当前用户的租借申请，使用 joinedload 一次性加载物品及所有者信息。"""
-    rentals = (
+    """获取当前用户的租借申请。默认只显示近 90 天记录；?show_all=true 查看全部。"""
+    query = (
         db.query(Rental)
         .options(joinedload(Rental.item).joinedload(Item.owner))
         .filter(Rental.borrower_id == current_user.id)
-        .order_by(Rental.created_at.desc())
-        .all()
     )
+    if not show_all:
+        cutoff = datetime.now(timezone.utc) - timedelta(days=90)
+        query = query.filter(Rental.created_at >= cutoff)
+    rentals = query.order_by(Rental.created_at.desc()).all()
 
     # 一次性查询当前用户是否已评价这些租借，避免 N+1
     rental_ids = [r.id for r in rentals]

@@ -162,14 +162,14 @@ def delete_item(
     if item.status != "available":
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="只有可借状态的物品才能删除")
 
-    # 检查是否有进行中的租借申请
-    active_rental = (
+    # 检查是否有任何租赁记录（含已完成），有则禁止删除以保留历史
+    any_rental = (
         db.query(Rental)
-        .filter(Rental.item_id == item.id, Rental.status.in_(["pending", "active"]))
+        .filter(Rental.item_id == item.id)
         .first()
     )
-    if active_rental is not None:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="该物品有进行中的租借申请，无法删除")
+    if any_rental is not None:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="该物品已有租赁记录，为保留历史无法删除")
 
     db.delete(item)
     db.commit()
