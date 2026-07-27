@@ -69,6 +69,16 @@
       </el-row>
 
       <el-empty v-if="filteredItems.length === 0" description="暂无物品" />
+      <el-pagination
+        v-if="totalPages > 1"
+        background
+        layout="prev, pager, next"
+        :total="totalItems"
+        :page-size="pageSize"
+        v-model:current-page="currentPage"
+        @current-change="loadItems(activeTab)"
+        style="margin-top: 16px; justify-content: center;"
+      />
     </section>
 
     <section v-else class="mine-page">
@@ -543,6 +553,10 @@ const refreshCurrentUser = inject('refreshCurrentUser', () => {})
 const activeCategory = ref('全部')
 const searchKeyword = ref('')
 const itemList = ref([])
+const totalItems = ref(0)
+const totalPages = ref(0)
+const currentPage = ref(1)
+const pageSize = ref(12)
 const myItemList = ref([])
 const detailVisible = ref(false)
 const selectedItem = ref(null)
@@ -678,6 +692,8 @@ async function loadItems(itemType) {
   try {
     const params = new URLSearchParams()
     params.append('type', itemType)
+    params.append('page', String(currentPage.value))
+    params.append('page_size', String(pageSize.value))
     if (activeCategory.value && activeCategory.value !== '全部') {
       params.append('category', activeCategory.value)
     }
@@ -685,10 +701,15 @@ async function loadItems(itemType) {
       params.append('keyword', searchKeyword.value.trim())
     }
     const response = await request.get(`/api/items/?${params.toString()}`)
-    itemList.value = response.data
+    const data = response.data
+    itemList.value = data.items
+    totalItems.value = data.total
+    totalPages.value = data.total_pages
   } catch (error) {
     ElMessage.error('加载物品列表失败')
     itemList.value = []
+    totalItems.value = 0
+    totalPages.value = 0
   }
 }
 
@@ -1101,6 +1122,7 @@ async function submitReview() {
 
 watch(activeTab, (value) => {
   if (value === 'rent' || value === 'secondhand') {
+    currentPage.value = 1
     loadItems(value)
   } else if (value === 'mine') {
     loadMyRentals()
@@ -1115,6 +1137,7 @@ watch(
   [activeCategory, searchKeyword],
   debounce(() => {
     if (activeTab.value === 'rent' || activeTab.value === 'secondhand') {
+      currentPage.value = 1
       loadItems(activeTab.value)
     }
   }, 300),

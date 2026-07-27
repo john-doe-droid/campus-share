@@ -1,4 +1,5 @@
 import os
+from math import ceil
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Optional
@@ -9,7 +10,7 @@ from sqlalchemy.orm import Session, joinedload
 from app.auth import get_current_user
 from app.database import get_db
 from app.models import Item, Rental, User
-from app.schemas import ItemCreate, ItemResponsePrivate, ItemStatusUpdate, ItemWithOwnerResponse
+from app.schemas import ItemCreate, ItemResponsePrivate, ItemStatusUpdate, ItemWithOwnerResponse, PaginatedResponse
 from app.serializers import serialize_item
 
 router = APIRouter(prefix="/api/items", tags=["items"])
@@ -81,35 +82,47 @@ def create_item(
     return serialize_item(item)
 
 
-@router.get("/", response_model=list[ItemWithOwnerResponse])
+@router.get("/", response_model=PaginatedResponse[ItemWithOwnerResponse])
 def list_items(
     category: Optional[str] = Query(default=None),
     keyword: Optional[str] = Query(default=None, max_length=20),
     item_type: str = Query(default="rent", alias="type"),
     owner_id: Optional[int] = Query(default=None),
+    page: int = Query(default=1, ge=1),
+    page_size: int = Query(default=12, ge=1, le=100),
     db: Session = Depends(get_db),
 ):
-    """获取物品列表，支持筛选。同时自动归还已超期的租借。"""
+    """获取物品列表，支持筛选和分页。"""
     _auto_return_expired(db)
-    query = db.query(Item).options(joinedload(Item.owner))
+    base_query = db.query(Item).options(joinedload(Item.owner))
 
     if item_type not in ("rent", "secondhand", "all"):
         raise HTTPException(status_code=400, detail="type 参数必须是 rent、secondhand 或 all")
 
     if item_type in ("rent", "secondhand"):
-        query = query.filter(Item.type == item_type)
+        base_query = base_query.filter(Item.type == item_type)
 
     if category:
-        query = query.filter(Item.category == category)
+        base_query = base_query.filter(Item.category == category)
 
     if keyword:
-        query = query.filter(Item.name.contains(keyword))
+        base_query = base_query.filter(Item.name.contains(keyword))
 
     if owner_id is not None:
-        query = query.filter(Item.owner_id == owner_id)
+        base_query = base_query.filter(Item.owner_id == owner_id)
 
-    items = query.order_by(Item.created_at.desc()).all()
-    return [serialize_item(item) for item in items]
+    total = base_query.count()
+    total_pages = ceil(total / page_size) if total > 0 else 0
+
+    items = base_query.order_by(Item.created_at.desc()).offset((page - 1) * page_size).limit(page_size).all()
+
+    return {
+        "items": [serialize_item(item) for item in items],
+        "total": total,
+        "page": page,
+        "page_size": page_size,
+        "total_pages": total_pages,
+    }
 
 
 @router.get("/{item_id}", response_model=ItemResponsePrivate)

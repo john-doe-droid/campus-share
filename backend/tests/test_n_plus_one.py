@@ -31,12 +31,12 @@ def test_items_list_uses_single_query(client, test_user_token):
     try:
         response = client.get("/api/items/?type=rent")
         assert response.status_code == 200
-        assert len(response.json()) == 3
+        assert len(response.json()["items"]) == 3
     finally:
         event.remove(test_engine, "before_cursor_execute", count_queries)
 
-    # 2 条查询：1 条自动归还检查 + 1 条 JOIN 物品查询（仍无 N+1）
-    assert query_count["count"] == 2
+    # 分页后：自动归还 + COUNT + items（仍无 N+1）
+    assert query_count["count"] == 3
 
 
 def test_rentals_my_avoids_item_n_plus_one(client, test_user_token):

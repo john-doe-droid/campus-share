@@ -67,9 +67,10 @@ def test_list_items_public(client, test_user_token):
     response = client.get("/api/items/?type=rent")
     assert response.status_code == 200
     data = response.json()
-    assert len(data) >= 1
-    assert data[0]["name"] == "公开测试物品"
-    assert "owner" in data[0]
+    items = data["items"]
+    assert len(items) >= 1
+    assert items[0]["name"] == "公开测试物品"
+    assert "owner" in items[0]
 
 
 def test_get_item_detail_exists(client, test_user_token):
@@ -229,8 +230,9 @@ def test_list_items_by_owner(client, test_user_token):
     response = client.get(f"/api/items/?type=all&owner_id={user_id}")
     assert response.status_code == 200
     data = response.json()
-    assert len(data) >= 1
-    assert all(item["owner_id"] == user_id for item in data)
+    items = data["items"]
+    assert len(items) >= 1
+    assert all(item["owner_id"] == user_id for item in items)
 
 
 def _write_test_image(filename: str, content: bytes) -> Path:
