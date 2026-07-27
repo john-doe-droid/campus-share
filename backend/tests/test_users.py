@@ -117,3 +117,54 @@ def test_get_me_without_token(client):
     """测试未携带 token 获取个人信息。"""
     response = client.get("/api/users/me")
     assert response.status_code == 401
+
+
+def test_login_sets_http_only_cookie(client):
+    """测试登录成功后设置 HttpOnly Cookie。"""
+    user_data = {
+        "student_id": "2025317000001",
+        "name": "测试用户",
+        "phone": "13800000001",
+        "password": "Test@123456",
+    }
+    client.post("/api/users/register", json=user_data)
+
+    response = client.post(
+        "/api/users/login",
+        json={"student_id": user_data["student_id"], "password": user_data["password"]},
+    )
+    assert response.status_code == 200
+
+    set_cookie = response.headers.get("set-cookie", "")
+    assert "access_token=" in set_cookie
+    assert "HttpOnly" in set_cookie
+
+
+def test_logout_blacklists_token(client):
+    """测试登出后旧 token 进入黑名单，再次使用返回 401。"""
+    user_data = {
+        "student_id": "2025317000001",
+        "name": "测试用户",
+        "phone": "13800000001",
+        "password": "Test@123456",
+    }
+    client.post("/api/users/register", json=user_data)
+    login_response = client.post(
+        "/api/users/login",
+        json={"student_id": user_data["student_id"], "password": user_data["password"]},
+    )
+    token = login_response.json()["access_token"]
+
+    logout_response = client.post(
+        "/api/users/logout",
+        headers={"Authorization": f"Bearer {token}"},
+    )
+    assert logout_response.status_code == 200
+
+    me_response = client.get(
+        "/api/users/me",
+        headers={"Authorization": f"Bearer {token}"},
+    )
+    assert me_response.status_code == 401
+
+

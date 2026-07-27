@@ -44,7 +44,6 @@ import { computed, onBeforeUnmount, provide, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { HomeFilled, ShoppingBag, UserFilled } from '@element-plus/icons-vue'
 import request from '@/utils/request'
-import { parseTokenPayload } from '@/utils/auth'
 
 const route = useRoute()
 const router = useRouter()
@@ -66,8 +65,7 @@ const tabs = [
 const isAuthPage = computed(() => route.path === '/login' || route.path === '/register')
 
 async function loadCurrentUser() {
-  const token = localStorage.getItem('token')
-  if (!token || isAuthPage.value) {
+  if (isAuthPage.value) {
     currentUser.value = null
     return
   }
@@ -77,7 +75,6 @@ async function loadCurrentUser() {
     currentUser.value = response.data
   } catch (error) {
     if (error?.response?.status === 401) {
-      localStorage.removeItem('token')
       currentUser.value = null
       router.replace('/login')
     }
@@ -93,31 +90,18 @@ function clearTokenTimer() {
 
 function scheduleTokenExpiryCheck() {
   clearTokenTimer()
-
-  const token = localStorage.getItem('token')
-  if (!token || isAuthPage.value) {
+  if (isAuthPage.value) {
     return
   }
-
-  const payload = parseTokenPayload(token)
-  if (!payload?.exp) {
-    return
-  }
-
-  const delay = payload.exp * 1000 - Date.now()
-  if (delay <= 0) {
-    handleLogout()
-    return
-  }
-
+  // Cookie 自带过期时间，由浏览器自动管理；这里只做一次兜底检查
   tokenExpiryTimer.value = window.setTimeout(() => {
-    handleLogout()
-  }, delay)
+    loadCurrentUser()
+  }, 60 * 1000)
 }
 
-function handleLogout() {
+async function handleLogout() {
   clearTokenTimer()
-  localStorage.removeItem('token')
+  try { await request.post('/api/users/logout') } catch {}
   currentUser.value = null
   router.replace('/login')
 }

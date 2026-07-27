@@ -96,12 +96,12 @@ class ItemOwnerPublicResponse(BaseModel):
 
 
 class ItemOwnerPrivateResponse(BaseModel):
-    """交易双方可见的卖家信息，包含手机号。"""
+    """交易双方可见的卖家信息，包含手机号（仅所有者和租借者可见）。"""
 
     id: int
     name: str
     credit_score: int
-    phone: str
+    phone: Optional[str] = None
 
     model_config = ConfigDict(from_attributes=True)
 

@@ -115,9 +115,17 @@ npm run dev -- --host
 
 ### 2. 修改数据库模型后页面报错
 
-SQLite 不会自动迁移表结构。删除 `backend/campus_share.db` 文件后重启后端，系统会自动重建数据库。
+项目已集成 Alembic 数据库迁移。在 `backend/` 目录下执行：
 
-> 注意：删除数据库会清空所有数据，请提前备份。
+```powershell
+cd campus-share/backend
+.\venv\Scripts\python -m alembic revision --autogenerate -m "描述本次变更"
+.\venv\Scripts\python -m alembic upgrade head
+```
+
+首次初始化或在新环境部署时，执行 `alembic upgrade head` 即可创建所有表。
+
+> 注意：如果在没有迁移历史的数据库上运行迁移，请确保数据库为空或已手动对齐表结构。
 
 ### 3. 局域网内其他同学无法访问
 

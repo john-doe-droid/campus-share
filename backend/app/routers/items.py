@@ -6,10 +6,10 @@ from typing import Optional
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session, joinedload
 
-from app.auth import get_current_user, get_current_user_optional
+from app.auth import get_current_user
 from app.database import get_db
 from app.models import Item, Rental, User
-from app.schemas import ItemCreate, ItemResponsePrivate, ItemResponsePublic, ItemStatusUpdate, ItemWithOwnerResponse
+from app.schemas import ItemCreate, ItemResponsePrivate, ItemStatusUpdate, ItemWithOwnerResponse
 from app.serializers import serialize_item
 
 router = APIRouter(prefix="/api/items", tags=["items"])
@@ -112,13 +112,13 @@ def list_items(
     return [serialize_item(item) for item in items]
 
 
-@router.get("/{item_id}", response_model=ItemResponsePrivate | ItemResponsePublic)
+@router.get("/{item_id}", response_model=ItemResponsePrivate)
 def get_item_detail(
     item_id: int,
     db: Session = Depends(get_db),
-    current_user: Optional[User] = Depends(get_current_user_optional),
+    current_user: User = Depends(get_current_user),
 ):
-    """获取物品详情；未登录或无关用户不返回卖家手机号。"""
+    """获取物品详情。仅物品所有者和租借者可查看邮箱号。"""
     _auto_return_expired(db)
     item = (
         db.query(Item)
@@ -130,19 +130,18 @@ def get_item_detail(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="物品不存在")
 
     include_phone = False
-    if current_user is not None:
-        # 物品所有者自己可以看到手机号
-        if item.owner_id == current_user.id:
-            include_phone = True
-        else:
-            # 该物品的租借申请人/承租者也可以看到手机号
-            rental_exists = (
-                db.query(Rental)
-                .filter(Rental.item_id == item.id, Rental.borrower_id == current_user.id)
-                .first()
-                is not None
-            )
-            include_phone = rental_exists
+    # 物品所有者自己可以看到手机号
+    if item.owner_id == current_user.id:
+        include_phone = True
+    else:
+        # 该物品的租借申请人/承租者也可以看到手机号
+        rental_exists = (
+            db.query(Rental)
+            .filter(Rental.item_id == item.id, Rental.borrower_id == current_user.id)
+            .first()
+            is not None
+        )
+        include_phone = rental_exists
 
     return serialize_item(item, include_phone=include_phone)
 

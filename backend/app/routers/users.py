@@ -4,11 +4,12 @@ import time
 from collections import defaultdict
 from typing import List
 
-from fastapi import APIRouter, Depends, Header, HTTPException, Request, status
+from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.auth import (
+    _extract_token_from_request,
     blacklist_token,
     create_access_token,
     get_current_user,
@@ -95,15 +96,29 @@ def read_current_user(current_user: User = Depends(get_current_user)):
 def login_user(
     user_in: UserLogin,
     request: Request,
+    response: Response,
     db: Session = Depends(get_db),
     _rate_check: None = Depends(_rate_limit_login),
 ):
-    """用户登录接口（带限速）。"""
+    """用户登录接口（带限速），登录成功后设置 HttpOnly Cookie。"""
     user = db.query(User).filter(User.student_id == user_in.student_id).first()
     if user is None or not verify_password(user_in.password, user.hashed_password):
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="学号或密码错误")
 
     access_token = create_access_token(data={"sub": user.student_id})
+
+    # 生产环境开启 secure，本地开发保持 False 以便 http://localhost 调试
+    secure_cookie = os.getenv("ENV", "dev").lower() == "production"
+    response.set_cookie(
+        key="access_token",
+        value=access_token,
+        httponly=True,
+        secure=secure_cookie,
+        samesite="lax",
+        max_age=60 * 60 * 24 * 7,
+        path="/",
+    )
+
     return Token(access_token=access_token, token_type="bearer")
 
 
@@ -117,9 +132,13 @@ def read_public_user(user_id: int, db: Session = Depends(get_db)):
 
 
 @router.post("/logout")
-def logout(authorization: str = Header(alias="Authorization")):
-    """登出：将当前 Token 加入黑名单，使其立即失效。"""
-    token = authorization.replace("Bearer ", "") if authorization.startswith("Bearer ") else ""
+def logout(request: Request, response: Response, db: Session = Depends(get_db)):
+    """登出：将当前 token 加入数据库黑名单并清除 Cookie。"""
+    token = _extract_token_from_request(request)
     if token:
-        blacklist_token(token)
+        blacklist_token(db, token)
+
+    response.delete_cookie(key="access_token", path="/")
     return {"detail": "已退出登录"}
+
+

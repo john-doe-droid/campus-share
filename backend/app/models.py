@@ -1,6 +1,8 @@
 from datetime import datetime, timezone
 
-from sqlalchemy import Column, DateTime, Float, ForeignKey, Integer, String, Text
+import uuid
+
+from sqlalchemy import Column, DateTime, Float, ForeignKey, Integer, String, Text, UniqueConstraint
 from sqlalchemy.orm import relationship
 
 from app.database import Base
@@ -83,3 +85,18 @@ class Review(Base):
     rental = relationship("Rental", back_populates="reviews")
     reviewer = relationship("User", foreign_keys=[reviewer_id], back_populates="reviews_given")
     reviewee = relationship("User", foreign_keys=[reviewee_id], back_populates="reviews_received")
+
+    __table_args__ = (
+        UniqueConstraint("rental_id", "reviewer_id", "reviewee_id", name="uq_review_once"),
+    )
+
+
+class TokenBlacklist(Base):
+    """已失效的 Token 黑名单表，用于多实例/多进程环境下统一识别登出 token。"""
+
+    __tablename__ = "token_blacklist"
+
+    id = Column(Integer, primary_key=True, index=True)
+    token_jti = Column(String, unique=True, index=True, nullable=False)
+    expires_at = Column(DateTime, nullable=False)
+    created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc))

@@ -3,7 +3,6 @@ import { createRouter, createWebHistory } from 'vue-router'
 import Login from '../views/Login.vue'
 import Main from '../views/Main.vue'
 import Register from '../views/Register.vue'
-import { parseTokenPayload } from '../utils/auth'
 
 const router = createRouter({
   history: createWebHistory(),
@@ -14,20 +13,13 @@ const router = createRouter({
   ],
 })
 
+// 登录状态由后端 Cookie 决定，路由守卫不再检查 localStorage token
 router.beforeEach((to) => {
-  const token = localStorage.getItem('token')
   const isPublicPage = to.path === '/login' || to.path === '/register'
 
-  if (!token && !isPublicPage) {
-    return '/login'
-  }
-
-  if (token && !isPublicPage) {
-    const payload = parseTokenPayload(token)
-    if (!payload || (payload.exp && payload.exp * 1000 < Date.now())) {
-      localStorage.removeItem('token')
-      return '/login'
-    }
+  // 公开页面直接放行；其他页面由 App.vue 调用 /api/users/me 判断，未登录自动跳转
+  if (isPublicPage) {
+    return true
   }
 
   return true

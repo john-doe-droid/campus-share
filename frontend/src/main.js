@@ -7,6 +7,9 @@ import App from './App.vue'
 import router from './router'
 import './utils/request'
 
+// 清除旧版存在 localStorage 中的 token，统一使用后端 HttpOnly Cookie
+localStorage.removeItem('token')
+
 const app = createApp(App)
 
 for (const [name, component] of Object.entries(ElementPlusIconsVue)) {

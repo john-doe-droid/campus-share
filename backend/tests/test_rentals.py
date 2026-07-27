@@ -147,3 +147,32 @@ def test_return_not_active(client):
         headers={"Authorization": f"Bearer {borrower_token}"},
     )
     assert response.status_code == 400
+
+
+def test_borrower_can_see_owner_phone(client):
+    """测试租借申请人访问物品详情时可以看到卖家手机号。"""
+    owner_token = _register_and_login(client, "2025317000001", "13800000001")
+    item_id = _create_item(client, owner_token, name="手机号可见测试物品")
+
+    borrower_token = _register_and_login(client, "2025317000002", "13800000002")
+    now = datetime.now(timezone.utc)
+    rental_data = {
+        "item_id": item_id,
+        "start_date": (now + timedelta(days=1)).isoformat(),
+        "end_date": (now + timedelta(days=3)).isoformat(),
+    }
+    apply_response = client.post(
+        "/api/rentals/",
+        json=rental_data,
+        headers={"Authorization": f"Bearer {borrower_token}"},
+    )
+    assert apply_response.status_code == 200
+
+    detail_response = client.get(
+        f"/api/items/{item_id}",
+        headers={"Authorization": f"Bearer {borrower_token}"},
+    )
+    assert detail_response.status_code == 200
+    data = detail_response.json()
+    assert "owner" in data
+    assert data["owner"]["phone"] == "13800000001"

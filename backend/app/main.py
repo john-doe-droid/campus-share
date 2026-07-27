@@ -5,16 +5,20 @@ from logging.handlers import RotatingFileHandler
 from pathlib import Path
 
 from dotenv import load_dotenv
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
+from sqlalchemy import text
+from sqlalchemy.orm import Session
 
-# 从项目根目录的 .env 文件加载环境变量
+# 从项目根目录加载环境变量，优先 .env，不存在则尝试 .env.local
 env_path = Path(__file__).resolve().parent.parent / ".env"
+if not env_path.exists():
+    env_path = Path(__file__).resolve().parent.parent / ".env.local"
 load_dotenv(dotenv_path=env_path)
 
-from app.database import Base, engine
+from app.database import Base, engine, get_db
 from app.routers import items, rentals, reviews, upload, users
 
 Base.metadata.create_all(bind=engine)
@@ -76,8 +80,9 @@ async def add_security_headers(request: Request, call_next):
     response.headers["X-Frame-Options"] = "DENY"
     response.headers["X-XSS-Protection"] = "1; mode=block"
     response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
-    # 仅本地开发时不加 HSTS（需要 HTTPS 才能生效）
-    if not request.url.hostname.startswith("127.") and not request.url.hostname.startswith("localhost"):
+    # 仅在请求实际通过 HTTPS 时添加 HSTS 头，兼容反向代理后的 X-Forwarded-Proto
+    proto = request.headers.get("x-forwarded-proto", request.url.scheme)
+    if proto == "https":
         response.headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains"
     return response
 
@@ -108,11 +113,16 @@ app.include_router(reviews.router)
 app.include_router(upload.router)
 
 
-# 健康检查接口
+# 健康检查接口：同时验证数据库是否可连接
 @app.get("/api/health")
-async def health_check():
-    """健康检查接口，用于 Render 等平台监控服务状态。"""
-    return {"status": "ok", "timestamp": time.time()}
+def health_check(db: Session = Depends(get_db)):
+    """健康检查接口，用于 Render 等平台监控服务状态，同时验证数据库连通性。"""
+    try:
+        db.execute(text("SELECT 1"))
+        return {"status": "healthy", "database": "connected"}
+    except Exception as exc:
+        logger.error(f"健康检查数据库连接失败: {exc}")
+        raise HTTPException(status_code=503, detail="数据库连接异常")
 
 
 # 挂载上传文件静态目录

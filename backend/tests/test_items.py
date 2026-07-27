@@ -1,4 +1,8 @@
+from pathlib import Path
+
 import pytest
+
+from app.routers.items import UPLOAD_DIR
 
 
 def test_create_item_logged_in(client, test_user_token):
@@ -86,16 +90,16 @@ def test_get_item_detail_exists(client, test_user_token):
     )
     item_id = create_response.json()["id"]
 
-    response = client.get(f"/api/items/{item_id}")
+    response = client.get(f"/api/items/{item_id}", headers={"Authorization": f"Bearer {test_user_token}"})
     assert response.status_code == 200
     data = response.json()
     assert data["id"] == item_id
     assert data["name"] == item_data["name"]
 
 
-def test_get_item_detail_not_exists(client):
+def test_get_item_detail_not_exists(client, test_user_token):
     """测试获取不存在的物品详情。"""
-    response = client.get("/api/items/99999")
+    response = client.get("/api/items/99999", headers={"Authorization": f"Bearer {test_user_token}"})
     assert response.status_code == 404
 
 
@@ -108,7 +112,7 @@ def test_delete_item_owner(client, test_user_token):
         "description": "删除测试",
         "price": 20.0,
         "deposit": 0.0,
-    "contact": "test_wechat",
+        "contact": "test_wechat",
     }
     create_response = client.post(
         "/api/items/",
@@ -124,7 +128,7 @@ def test_delete_item_owner(client, test_user_token):
     assert response.status_code == 204
 
     # 验证已删除
-    get_response = client.get(f"/api/items/{item_id}")
+    get_response = client.get(f"/api/items/{item_id}", headers={"Authorization": f"Bearer {test_user_token}"})
     assert get_response.status_code == 404
 
 
@@ -137,7 +141,7 @@ def test_delete_item_not_owner(client, test_user_token):
         "description": "权限测试",
         "price": 20.0,
         "deposit": 0.0,
-    "contact": "test_wechat",
+        "contact": "test_wechat",
     }
     create_response = client.post(
         "/api/items/",
@@ -227,3 +231,142 @@ def test_list_items_by_owner(client, test_user_token):
     data = response.json()
     assert len(data) >= 1
     assert all(item["owner_id"] == user_id for item in data)
+
+
+def _write_test_image(filename: str, content: bytes) -> Path:
+    """在上传目录中写入测试图片文件。"""
+    path = UPLOAD_DIR / filename
+    path.write_bytes(content)
+    return path
+
+
+def test_delete_item_removes_image(client, test_user_token):
+    """测试删除物品时会同步删除关联的图片文件。"""
+    image_path = _write_test_image("test_delete_image.png", b"\x89PNG\r\n\x1a\nfake")
+
+    item_data = {
+        "name": "带图删除物品",
+        "category": "图书",
+        "type": "secondhand",
+        "description": "删除图片测试",
+        "price": 20.0,
+        "deposit": 0.0,
+        "image_url": "/static/uploads/test_delete_image.png",
+        "contact": "test123",
+    }
+    create_response = client.post(
+        "/api/items/",
+        json=item_data,
+        headers={"Authorization": f"Bearer {test_user_token}"},
+    )
+    item_id = create_response.json()["id"]
+    assert image_path.exists()
+
+    response = client.delete(
+        f"/api/items/{item_id}",
+        headers={"Authorization": f"Bearer {test_user_token}"},
+    )
+    assert response.status_code == 204
+    assert not image_path.exists()
+
+
+def test_update_item_replaces_image(client, test_user_token):
+    """测试更新二手物品图片时会删除旧图片文件。"""
+    old_image_path = _write_test_image("test_old_image.png", b"\x89PNG\r\n\x1a\nold")
+    new_image_path = _write_test_image("test_new_image.png", b"\x89PNG\r\n\x1a\nnew")
+
+    item_data = {
+        "name": "换图物品",
+        "category": "图书",
+        "type": "secondhand",
+        "description": "换图测试",
+        "price": 20.0,
+        "deposit": 0.0,
+        "image_url": "/static/uploads/test_old_image.png",
+        "contact": "test123",
+    }
+    create_response = client.post(
+        "/api/items/",
+        json=item_data,
+        headers={"Authorization": f"Bearer {test_user_token}"},
+    )
+    item_id = create_response.json()["id"]
+
+    response = client.put(
+        f"/api/items/{item_id}",
+        json={"image_url": "/static/uploads/test_new_image.png"},
+        headers={"Authorization": f"Bearer {test_user_token}"},
+    )
+    assert response.status_code == 200
+    data = response.json()
+    assert data["image_url"] == "/static/uploads/test_new_image.png"
+    assert not old_image_path.exists()
+
+    # 清理新图片文件
+    new_image_path.unlink(missing_ok=True)
+
+
+def test_get_item_detail_non_owner_no_phone(client, test_user_token):
+    """测试非所有者/非租借者访问物品详情时看不到卖家手机号。"""
+    item_data = {
+        "name": "隐私测试物品",
+        "category": "图书",
+        "type": "rent",
+        "description": "手机号隐私测试",
+        "price": 10.0,
+        "deposit": 50.0,
+        "contact": "test123",
+    }
+    create_response = client.post(
+        "/api/items/",
+        json=item_data,
+        headers={"Authorization": f"Bearer {test_user_token}"},
+    )
+    item_id = create_response.json()["id"]
+
+    # 用另一个用户登录查看（不是所有者，也不是租借者）
+    client.post("/api/users/register", json={
+        "student_id": "2025317000099",
+        "name": "路人",
+        "phone": "13900000099",
+        "password": "Test@123456",
+    })
+    login_resp = client.post("/api/users/login", json={
+        "student_id": "2025317000099",
+        "password": "Test@123456",
+    })
+    other_token = login_resp.json()["access_token"]
+
+    response = client.get(f"/api/items/{item_id}", headers={"Authorization": f"Bearer {other_token}"})
+    assert response.status_code == 200
+    data = response.json()
+    assert "owner" in data
+    assert data["owner"].get("phone") is None
+
+
+def test_get_item_detail_owner_can_see_phone(client, test_user_token):
+    """测试物品所有者访问详情时可以看到自己手机号。"""
+    item_data = {
+        "name": "所有者看手机号",
+        "category": "图书",
+        "type": "rent",
+        "description": "所有者手机号测试",
+        "price": 10.0,
+        "deposit": 50.0,
+        "contact": "test123",
+    }
+    create_response = client.post(
+        "/api/items/",
+        json=item_data,
+        headers={"Authorization": f"Bearer {test_user_token}"},
+    )
+    item_id = create_response.json()["id"]
+
+    response = client.get(
+        f"/api/items/{item_id}",
+        headers={"Authorization": f"Bearer {test_user_token}"},
+    )
+    assert response.status_code == 200
+    data = response.json()
+    assert "owner" in data
+    assert data["owner"]["phone"] == "13800000001"

@@ -578,7 +578,6 @@ const reviewForm = reactive({
 const ownerReviews = ref([])
 const ownerReviewLimit = ref(5)
 
-const showFullPhone = ref(false)
 const showContact = ref(false)
 const showAllRentals = ref(false)
 
@@ -632,13 +631,11 @@ const publishRules = computed(() => ({
   contact: [{ required: true, message: '请填写联系方式（微信/QQ）', trigger: 'blur' }, { min: 2, message: '至少 2 个字符', trigger: 'blur' }],
 }))
 
-const uploadHeaders = computed(() => {
-  const token = localStorage.getItem('token')
-  return token ? { Authorization: `Bearer ${token}` } : {}
-})
+// 使用 HttpOnly Cookie 认证，上传组件无需手动设置 Authorization header
+const uploadHeaders = computed(() => ({}))
 
 function beforeImageUpload(rawFile) {
-  if (!localStorage.getItem('token')) {
+  if (!currentUser.value) {
     ElMessage.error('请先登录后再上传图片')
     return false
   }
@@ -848,32 +845,13 @@ function resetPublishForm() {
   publishForm.contact = ''
 }
 
-function maskPhone(phone) {
-  if (!phone || phone.length < 7) return phone
-  return `${phone.slice(0, 3)}****${phone.slice(-4)}`
-}
-
-async function handleShowFullPhone() {
-  try {
-    await request.get('/api/users/me')
-    showFullPhone.value = true
-  } catch (error) {
-    const status = error?.response?.status
-    if (status === 401) {
-      ElMessage.error('请先登录')
-    } else {
-      ElMessage.error('获取联系方式失败，请稍后重试')
-    }
-  }
-}
-
 function handleContactSeller() {
   if (!selectedItem.value) return
   handleShowContact()
 }
 
 function handleShowContact() {
-  if (!localStorage.getItem('token')) {
+  if (!currentUser.value) {
     ElMessage.error('请先登录后查看联系方式')
     return
   }

@@ -71,8 +71,7 @@ async function handleLogin() {
 
   loading.value = true
   try {
-    const response = await request.post('/api/users/login', form)
-    localStorage.setItem('token', response.data.access_token)
+    await request.post('/api/users/login', form)
     ElMessage.success('登录成功')
     router.replace('/')
   } catch (error) {
