@@ -63,7 +63,8 @@ class ItemCreate(ItemBase):
 
 
 class ItemStatusUpdate(BaseModel):
-    status: Literal["available", "sold"]
+    status: Optional[Literal["available", "sold"]] = None
+    image_url: Optional[str] = Field(None, max_length=500)
 
 
 class ItemResponse(ItemBase):
@@ -80,6 +81,51 @@ class ItemOwnerResponse(BaseModel):
     name: str
     credit_score: int
     phone: Optional[str] = None
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+class ItemOwnerPublicResponse(BaseModel):
+    """公开可见的卖家信息，不包含手机号。"""
+
+    id: int
+    name: str
+    credit_score: int
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+class ItemOwnerPrivateResponse(BaseModel):
+    """交易双方可见的卖家信息，包含手机号。"""
+
+    id: int
+    name: str
+    credit_score: int
+    phone: str
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+class ItemResponsePublic(ItemBase):
+    """公开物品详情，不含卖家手机号。"""
+
+    id: int
+    status: str
+    owner_id: int
+    created_at: datetime
+    owner: ItemOwnerPublicResponse
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+class ItemResponsePrivate(ItemBase):
+    """私有物品详情，交易双方可见卖家手机号。"""
+
+    id: int
+    status: str
+    owner_id: int
+    created_at: datetime
+    owner: ItemOwnerPrivateResponse
 
     model_config = ConfigDict(from_attributes=True)
 

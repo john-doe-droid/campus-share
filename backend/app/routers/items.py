@@ -1,16 +1,34 @@
+import os
 from datetime import datetime, timezone
+from pathlib import Path
 from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session, joinedload
 
-from app.auth import get_current_user
+from app.auth import get_current_user, get_current_user_optional
 from app.database import get_db
 from app.models import Item, Rental, User
-from app.schemas import ItemCreate, ItemStatusUpdate, ItemWithOwnerResponse
+from app.schemas import ItemCreate, ItemResponsePrivate, ItemResponsePublic, ItemStatusUpdate, ItemWithOwnerResponse
 from app.serializers import serialize_item
 
 router = APIRouter(prefix="/api/items", tags=["items"])
+
+# 上传图片文件保存目录（与 upload.py 保持一致）
+UPLOAD_DIR = Path(__file__).resolve().parent.parent.parent / "static" / "uploads"
+
+
+def _delete_image_file(image_url: Optional[str]) -> None:
+    """删除图片物理文件，文件不存在或删除失败时忽略错误。"""
+    if not image_url:
+        return
+    filename = Path(image_url).name
+    file_path = UPLOAD_DIR / filename
+    try:
+        if file_path.exists():
+            os.remove(file_path)
+    except OSError:
+        pass
 
 
 def _auto_return_expired(db: Session) -> int:
@@ -71,7 +89,6 @@ def list_items(
     owner_id: Optional[int] = Query(default=None),
     db: Session = Depends(get_db),
 ):
-    """获取租赁或二手物品列表，支持按分类、关键词、类型和所有��筛选。"""
     """获取物品列表，支持筛选。同时自动归还已超期的租借。"""
     _auto_return_expired(db)
     query = db.query(Item).options(joinedload(Item.owner))
@@ -95,9 +112,13 @@ def list_items(
     return [serialize_item(item) for item in items]
 
 
-@router.get("/{item_id}", response_model=ItemWithOwnerResponse)
-def get_item_detail(item_id: int, db: Session = Depends(get_db)):
-    """获取物品详情。"""
+@router.get("/{item_id}", response_model=ItemResponsePrivate | ItemResponsePublic)
+def get_item_detail(
+    item_id: int,
+    db: Session = Depends(get_db),
+    current_user: Optional[User] = Depends(get_current_user_optional),
+):
+    """获取物品详情；未登录或无关用户不返回卖家手机号。"""
     _auto_return_expired(db)
     item = (
         db.query(Item)
@@ -108,7 +129,22 @@ def get_item_detail(item_id: int, db: Session = Depends(get_db)):
     if item is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="物品不存在")
 
-    return serialize_item(item, include_phone=True)
+    include_phone = False
+    if current_user is not None:
+        # 物品所有者自己可以看到手机号
+        if item.owner_id == current_user.id:
+            include_phone = True
+        else:
+            # 该物品的租借申请人/承租者也可以看到手机号
+            rental_exists = (
+                db.query(Rental)
+                .filter(Rental.item_id == item.id, Rental.borrower_id == current_user.id)
+                .first()
+                is not None
+            )
+            include_phone = rental_exists
+
+    return serialize_item(item, include_phone=include_phone)
 
 
 @router.put("/{item_id}", response_model=ItemWithOwnerResponse)
@@ -118,7 +154,7 @@ def update_item(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    """更新物品状态，目前仅支持二手物品标记为已售出。"""
+    """更新二手物品的状态或图片地址，更换图片时会删除旧图片文件。"""
     item = db.query(Item).options(joinedload(Item.owner)).filter(Item.id == item_id).first()
     if item is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="物品不存在")
@@ -130,14 +166,24 @@ def update_item(
     if item.type != "secondhand":
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="该接口仅支持二手物品")
 
-    if update_in.status not in ("available", "sold"):
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="不支持的状态值")
-
     # 已售出物品不允许再次上架，避免误操作和数据不一致
-    if item.status == "sold":
+    if item.status == "sold" and update_in.status == "available":
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="已售出物品不能再次上架")
 
-    item.status = update_in.status
+    if update_in.status is None and update_in.image_url is None:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="请求参数不能为空")
+
+    if update_in.status is not None and update_in.status not in ("available", "sold"):
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="不支持的状态值")
+
+    # 如果更换了图片，先删除旧图片物理文件
+    if update_in.image_url is not None and update_in.image_url != item.image_url:
+        _delete_image_file(item.image_url)
+        item.image_url = update_in.image_url
+
+    if update_in.status is not None:
+        item.status = update_in.status
+
     db.add(item)
     db.commit()
     db.refresh(item)
@@ -170,6 +216,9 @@ def delete_item(
     )
     if any_rental is not None:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="该物品已有租赁记录，为保留历史无法删除")
+
+    # 删除数据库记录前先删除关联的图片文件
+    _delete_image_file(item.image_url)
 
     db.delete(item)
     db.commit()
